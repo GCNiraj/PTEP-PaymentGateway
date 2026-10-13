@@ -37,6 +37,27 @@ func main() {
 	if cfg.JWTTTLMinutes <= 0 {
 		log.Fatal("JWT_TTL_MINUTES must be greater than 0")
 	}
+	// THE PROVIDER HOSTS DEFAULT TO DKPG'S TEST ENVIRONMENTS. That is right for
+	// a laptop and silently wrong in production: with DKPG_BASE_URL or
+	// STRIPE_BASE_URL unset, every bank and card payment would go to UAT/SIT,
+	// succeed there, and move no money — and nothing in the logs would say so.
+	// In production the two values have to be set, and set to something that
+	// is not a test host. Refusing to start is the only signal loud enough.
+	if isProductionEnvironment() {
+		for name, value := range map[string]string{
+			"DKPG_BASE_URL":   os.Getenv("DKPG_BASE_URL"),
+			"STRIPE_BASE_URL": os.Getenv("STRIPE_BASE_URL"),
+		} {
+			host := strings.ToLower(strings.TrimSpace(value))
+			switch {
+			case host == "":
+				log.Fatalf("%s must be set in production; the default is DKPG's test environment", name)
+			case strings.Contains(host, ".uat.") || strings.Contains(host, ".sit.") || strings.Contains(host, "/uat/") || strings.Contains(host, "sandbox"):
+				log.Fatalf("%s points at a test environment (%s); production must use the live host", name, host)
+			}
+		}
+		log.Printf("payment hosts: dkpg=%s stripe=%s", hostOnly(cfg.DKPGBaseURL), hostOnly(cfg.StripeBaseURL))
+	}
 
 	gormDB, err := gormdb.OpenAndMigrate(cfg.ResolvedDatabaseURL())
 	if err != nil {
@@ -329,4 +350,27 @@ func loadDotEnv() {
 			log.Printf("warning: failed to load .env: %v", err)
 		}
 	}
+}
+
+// isProductionEnvironment reads the same switches the rest of the platform
+// uses, so one deployment cannot be "production" to one service and not to
+// another.
+func isProductionEnvironment() bool {
+	for _, key := range []string{"ENVIRONMENT", "APP_ENV", "NODE_ENV"} {
+		if strings.ToLower(strings.TrimSpace(os.Getenv(key))) == "production" {
+			return true
+		}
+	}
+	return false
+}
+
+// hostOnly is a URL reduced to its host, for a log line that must never carry
+// a path, a query, or anything that could be a credential.
+func hostOnly(raw string) string {
+	raw = strings.TrimSpace(raw)
+	raw = strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
+	if i := strings.IndexAny(raw, "/?#"); i >= 0 {
+		raw = raw[:i]
+	}
+	return raw
 }
