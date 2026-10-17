@@ -53,11 +53,14 @@ func (r *AppsRepository) List(ctx context.Context, limit int) ([]ExternalApp, er
 		limit = 50
 	}
 
+	// Every text column here is nullable and scanned into a plain string, and a
+	// NULL in any of them took the whole list down ("converting NULL to string").
+	// Registration no longer sets webhook_url at all, so that NULL is routine.
 	rows, err := r.DB.QueryContext(ctx, `
-		select id, name, api_key, api_secret, webhook_url, is_active, 
-		       contact_name, contact_email, contact_phone,
-		       agency_name, submerchant_id, dk_account,
-		       created_at::text, updated_at::text, last_used_at::text
+		select id, coalesce(name, ''), coalesce(api_key, ''), coalesce(api_secret, ''), coalesce(webhook_url, ''), coalesce(is_active, false), 
+		       coalesce(contact_name, ''), coalesce(contact_email, ''), coalesce(contact_phone, ''),
+		       coalesce(agency_name, ''), coalesce(submerchant_id, ''), coalesce(dk_account, ''),
+		       coalesce(created_at::text, ''), coalesce(updated_at::text, ''), last_used_at::text
 		from external_apps
 		order by created_at desc
 		limit $1
@@ -150,10 +153,10 @@ func (r *AppsRepository) FindByID(ctx context.Context, id string) (*ExternalApp,
 
 	var app ExternalApp
 	query := `
-		select id, name, api_key, api_secret, webhook_url, is_active,
-		       contact_name, contact_email, contact_phone,
-		       agency_name, submerchant_id, dk_account,
-		       created_at::text, updated_at::text, last_used_at::text
+		select id, coalesce(name, ''), coalesce(api_key, ''), coalesce(api_secret, ''), coalesce(webhook_url, ''), coalesce(is_active, false),
+		       coalesce(contact_name, ''), coalesce(contact_email, ''), coalesce(contact_phone, ''),
+		       coalesce(agency_name, ''), coalesce(submerchant_id, ''), coalesce(dk_account, ''),
+		       coalesce(created_at::text, ''), coalesce(updated_at::text, ''), last_used_at::text
 		from external_apps
 		where id = $1
 	`
@@ -180,10 +183,10 @@ func (r *AppsRepository) FindByAPIKey(ctx context.Context, apiKey string) (*Exte
 
 	var app ExternalApp
 	query := `
-		select id, name, api_key, api_secret, webhook_url, is_active,
-		       contact_name, contact_email, contact_phone,
-		       agency_name, submerchant_id, dk_account,
-		       created_at::text, updated_at::text, last_used_at::text
+		select id, coalesce(name, ''), coalesce(api_key, ''), coalesce(api_secret, ''), coalesce(webhook_url, ''), coalesce(is_active, false),
+		       coalesce(contact_name, ''), coalesce(contact_email, ''), coalesce(contact_phone, ''),
+		       coalesce(agency_name, ''), coalesce(submerchant_id, ''), coalesce(dk_account, ''),
+		       coalesce(created_at::text, ''), coalesce(updated_at::text, ''), last_used_at::text
 		from external_apps
 		where api_key = $1
 	`
